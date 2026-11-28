@@ -1,6 +1,6 @@
 # Input Router
 
-Big files and big connector results are read by Haiku first. Claude gets short notes and a path to the full thing. A side pane shows each hand-off to Haiku while it happens.
+Big files and big connector results are read by Haiku first. Claude gets short notes and a path to the full thing. Source code is the exception: it always reaches Claude word for word (guard F). A side pane shows each hand-off to Haiku while it happens.
 
 It merges two older mods into one: Read Router (files) and Connector Reader (connector results).
 
@@ -8,14 +8,14 @@ It merges two older mods into one: Read Router (files) and Connector Reader (con
 
 | Part | Tool it watches | When it acts | What Claude gets |
 |---|---|---|---|
-| file | Read | Any Read of a text file over about 2,000 tokens: a whole file, or a range (any start line) whose text is over the limit, however few lines it has. Also a PDF over 5 pages. See the four guards below | `[Input Router] Notes on <path>`: notes with line numbers, written for the task in the person's last message |
+| file | Read | Any Read of a text file (not source code, see guard F) over about 2,000 tokens: a whole file, or a range (any start line) whose text is over the limit, however few lines it has. Also a PDF over 5 pages. See the four guards below | `[Input Router] Notes on <path>`: notes with line numbers, written for the task in the person's last message |
 | file | Bash | A shell read (cat, head, tail, sed, awk, nl, grep, rg and the like) whose output is over about 2,000 tokens (8,000 characters) | `cat` of one file: the same notes as a Read of that file. Anything else: `[Input Router] Notes on the output of <command>`, and the full output is saved to a file |
 | connector | any connector tool (`mcp__*`) | A result over about 4,000 tokens | `[Input Router] <tool>`: code trims unused fields first. If it is still over about 2,000 tokens, Haiku keeps what the task needs. The full result is saved to a file and the path is given |
 | connector | Bash | A shell read (curl of an API, jq, cat of a .json) whose output is JSON over about 2,000 tokens (8,000 characters) | The same trim and note as a connector result |
 
 Everything under the limits passes through untouched. The connector limit stays at 16,000 characters (about 4,000 tokens) on purpose; the log line for a smaller connector result says so.
 
-### The four guards (v0.3)
+### The guards
 
 - **A, edit escape:** a ranged Read of under 100 lines that is also under 2,000 tokens passes as exact text, so Edit still works. It still counts for guard D. A short range of long lines over 2,000 tokens gets the notes (v0.3.1); for exact text there, Claude reads a smaller limit.
 - **B, instruction files:** `SKILL.md` and any file under a `skills/` folder, `CLAUDE.md`, `AGENTS.md`, memory files (`~/.claude/projects/*/memory/`), `settings.json`, `settings.local.json` and `switches.json` pass word for word, by Read or by Bash.
@@ -23,6 +23,7 @@ Everything under the limits passes through untouched. The connector limit stays 
 - **REPL results (v0.7.0):** what a script returns is what reaches Claude in Code Mode, so that is what the connector part routes: a REPL result, or the body of a `repl-eval` event in a Poll result, over 16,000 characters goes to Haiku like a connector result. Poll's envelope (nonce line, event tags, other events) stays byte for byte; only the big body is replaced. Errors pass whole, and so does a script with the comment `// exact` in it. The note names the saved full result and how to get exact text.
 - **C, find-style grep:** `grep -l`, `-L`, `-c`, `--files`, `--files-with-matches`, `--count`, `rg --files`, `find`, `ls` and the like pass, however big. The log says `pass: find-style grep`. A grep with `-A`, `-B` or `-C` context is a read.
 - **D, piece counter:** per chat and per subagent, the mod counts the lines of each big file Claude has pulled in raw. Once that passes 50% of the file, the next piece of 100 lines or more gets the file's notes, with a line on how to ask for an exact range. This covers saved `tool-results` files that subagents page through with Read ranges or `sed -n`. A Read of under 100 lines past 50% still passes (guard A), with one line that says so. The edit escape is for Read only: a Bash print past 50% gets the notes at any size.
+- **F, source code (v0.8.0):** a Read of a source file (`.rb`, `.erb`, `.ts`, `.tsx`, `.js`, `.py`, `.go`, `.sql`, `.sh` and the like, plus `Gemfile`, `Dockerfile`, `Makefile` and other build files) passes word for word, and so does a Bash print whose named files are all source code. In Code Mode, a script that names a source file (`file('app/x.rb')`, `sed -n` of a `.tsx`, `rg -g '*.py'`) gets its result whole, as with `// exact`. Notes on code are Haiku interpreting it, and a plan built on them inherits whatever Haiku left out. Minified bundles (`.min.js`), stylesheets, HTML, JSON, YAML, logs and docs still get notes, and so does grep output over a whole folder (that is locating, not reading).
 
 ### Which Bash commands it touches
 
@@ -59,7 +60,7 @@ Before v0.2, Claude often read the whole file again in pieces to check the notes
 - The notes footer says that reading the file again, or 100 lines or more of it, returns the same notes, and that `/input-router full` (typed by the person) lets the exact text through.
 - Re-read reminder: a read under the limit of 150 lines or more of a noted file passes through with one line after it. The file counts as named when the command has its full path, its path from a folder the command `cd`s into, or its path from the working folder. Quoted paths with spaces count.
 
-**Tradeoff:** if Haiku's notes are wrong, Claude is now less likely to catch it, because it no longer checks the notes against the file. The paging-field copy and the other accuracy fixes stay. For work where every value must be exact, type `/input-router full` before the read, or `/input-router off file`.
+**Tradeoff:** if Haiku's notes are wrong, Claude is now less likely to catch it, because it no longer checks the notes against the file. Since v0.8.0 source code never gets notes (guard F), so this applies to logs, data, docs and connector results. The paging-field copy and the other accuracy fixes stay. For work where every value must be exact, type `/input-router full` before the read, or `/input-router off file`.
 
 ## The pane
 
@@ -120,6 +121,7 @@ To turn one part off in every chat, add `"input-router:file": false` (or `:conne
 
 ## History
 
+- v0.8.0, 2026-11-28: guard F. Source code passes word for word (Read, Bash print, REPL scripts that name a source file). Before, 3,268 Reads had gone to Haiku, code among them, and Claude planned on Haiku's notes: a detail Haiku left out became a bad plan.
 - v0.7.0, 2026-11-27: REPL results. With guard E alone, Code Mode never routed anything (every Read, Bash and connector call comes from a script). Now the REPL result and Poll's repl-eval bodies over 16,000 characters get notes; `// exact` in the script, or an error, passes whole.
 - v0.6.0, 2026-11-27: Guard E. Calls a REPL script makes (tool_use_id repl_...) pass untouched, Read, Bash and connectors alike: their result goes to the script, which parsed notes as JSON, matched edit() anchors against them and wrote them back over a source file.
 - v0.3.1, 2026-11-03: the edit escape checks tokens too. In the files demo, Claude read five long-line transcripts in two 76-line halves (about 7,500 tokens each) and all ten reads passed, so the demo saved 0 tokens. Now a range under 100 lines that is over 2,000 tokens gets the notes.

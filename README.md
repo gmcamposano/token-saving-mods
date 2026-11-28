@@ -14,9 +14,9 @@ Gracias, Ben, por compartir tanto y tan bien explicado.
 
 | Mod | Versión | Qué hace | Origen |
 | --- | --- | --- | --- |
-| `input-router` | 0.5.0 | Haiku lee primero los archivos grandes y resultados de conectores; Claude recibe notas cortas y la ruta al original. Panel lateral en vivo. `/input-router full` deja pasar el siguiente completo. | Ben AI |
+| `input-router` | 0.8.0 | Haiku lee primero los archivos grandes y resultados de conectores; Claude recibe notas cortas y la ruta al original. El código fuente pasa siempre completo. Panel lateral en vivo. `/input-router full` deja pasar el siguiente completo. | Ben AI |
 | `effort-optimizer` | 0.2.4 | Elige el nivel de esfuerzo de cada prompt con el marco de cuatro preguntas de Ben y ofrece cambiarlo (o lo cambia solo en modo auto). | Ben AI |
-| `model-router` | 0.8.0 | Haiku clasifica cada tarea de subagente y la baja a un modelo más barato solo si su confianza ≥ `minDowngradeConfidence`. Registra el ahorro estimado. Nunca cambia el modelo del chat principal. | claude-code-templates (MIT), cambios de Ben AI |
+| `model-router` | 0.9.0 | Haiku clasifica cada tarea de subagente (nunca baja a Haiku una tarea que interpreta código) y la baja a un modelo más barato solo si su confianza ≥ `minDowngradeConfidence`. Registra el ahorro estimado. Nunca cambia el modelo del chat principal. | claude-code-templates (MIT), cambios de Ben AI |
 | `cache-clock` | 0.3.2 | Cuenta regresiva hasta que el caché del prompt se enfría; ofrece handoff en chats grandes y "keep warm" en segundo plano. | Ben AI |
 | `handoff` | 0.1.0 | A los 250k tokens ofrece Refresh: resume el chat completo y lo copia o abre un chat nuevo con él. | Ben AI |
 | `research-router` | 0.4.1 | Saca la investigación web del chat principal: Haiku acorta resultados grandes y `/research-router` delega la lectura de páginas y devuelve un brief con fuentes. | Ben AI |

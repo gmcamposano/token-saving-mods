@@ -492,6 +492,30 @@ export function isInstruction(path: string) {
   )
 }
 
+// Guard F (v0.8.0): source code reaches Claude word for word, by Read, by a shell print and as a REPL result.
+// Notes on code are Haiku interpreting it, and a plan built on them inherits whatever Haiku left out. Haiku still
+// handles what it is good at: logs, data, docs, connector results, and grep output over a whole folder (locating).
+const CODE_EXT = new Set([
+  'rb', 'erb', 'rake', 'ru', 'gemspec', 'haml', 'slim', 'jbuilder', 'builder',
+  'js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 'mts', 'cts', 'vue', 'svelte', 'astro',
+  'py', 'pyi', 'go', 'rs', 'java', 'kt', 'kts', 'scala', 'swift', 'm', 'mm', 'c', 'h', 'cc', 'cpp', 'cxx', 'hpp', 'hh', 'cs', 'fs',
+  'php', 'sh', 'bash', 'zsh', 'fish', 'ps1', 'sql', 'lua', 'ex', 'exs', 'erl', 'dart', 'clj', 'cljs', 'groovy', 'gradle',
+  'r', 'pl', 'pm', 'tf', 'hcl', 'proto', 'graphql', 'gql', 'sol', 'zig', 'nim', 'jl',
+])
+const CODE_NAMES = new Set(['Gemfile', 'Rakefile', 'Dockerfile', 'Makefile', 'Procfile', 'Brewfile', 'Guardfile', 'Capfile', 'Vagrantfile', 'Justfile', 'Podfile', 'Fastfile'])
+export function isCode(path: string) {
+  const base = baseName(path)
+  // Minified bundles are build output, not code anyone plans from.
+  if (/\.min\.(js|css|mjs)$/i.test(base)) return false
+  return CODE_NAMES.has(base) || CODE_EXT.has(extOf(path))
+}
+// A REPL script that names a source file (file('app/x.rb'), sed -n of a .tsx, rg -g '*.py') is reading code for
+// Claude to plan on, so its result passes whole, as with // exact. One-letter extensions are left out here: in a
+// script they read as property names (r.c, m.h). A name followed by . or ( is a property, not a file.
+const CODE_IN_SCRIPT = new RegExp(String.raw`[\w*-]\.(?:${[...CODE_EXT].filter(x => x.length > 1).join('|')})(?=$|[\s'"\`:,;])`, 'im')
+const NAMES_IN_SCRIPT = new RegExp(String.raw`\b(?:${[...CODE_NAMES].join('|')})\b`)
+export const readsCode = (code: string) => CODE_IN_SCRIPT.test(code) || NAMES_IN_SCRIPT.test(code)
+
 const taskTag = (task: Task) => (task.user ? `|t${hash(task.user).slice(0, 6)}` : '')
 const notesKey = (path: string, st: { mtimeMs: number; size: number }, task: Task, extra = '') => `${path}|${st.mtimeMs}|${st.size}${extra}${taskTag(task)}`
 
@@ -992,7 +1016,7 @@ async function pass($: EngineInterface, size: number, why: string) {
 
 // /input-router full is taken only by a Read the file part would have changed, by the same rules as above.
 async function wouldRoute($: EngineInterface, e: { file_path: string; offset?: number; limit?: number; pages?: string; agentId?: string }, ext: string) {
-  if (isInstruction(e.file_path)) return false
+  if (isInstruction(e.file_path) || isCode(e.file_path)) return false
   if (ext === 'pdf') {
     const range = parsePages(e.pages, Number.MAX_SAFE_INTEGER)
     return range === null || range.last - range.first + 1 > ZOOM_PAGES
@@ -1918,6 +1942,11 @@ async function bashPart(
     await pass($, tokens(text), `${rule}: instruction file, passed word for word: ${clip(cmd, 200)}`)
     return ran
   }
+  // Guard F: a print of source code (every file the command names is code) reaches Claude word for word.
+  if (files.length > 0 && files.every(isCode)) {
+    await pass($, tokens(text), `source code, passed word for word: ${clip(cmd, 200)}`)
+    return ran
+  }
   const big = Boolean(r.persistedOutputPath) || text.length >= BASH_MIN_CHARS
   // A plain print of part of one file (sed -n, head, tail, awk NR, cat -n | sed): a piece, as a ranged Read is.
   // A whole `cat` of a big file gets the file notes further down.
@@ -2160,6 +2189,13 @@ export const register: Register = on => {
       await pass($, tokens(text), `${e.file_path}: instruction file, passed word for word`)
       return ran
     }
+    // Guard F: source code reaches Claude word for word.
+    if (isCode(e.file_path)) {
+      const ran = await next(e)
+      const text = typeof ran.text === 'string' ? ran.text : ''
+      await pass($, tokens(text), `${e.file_path}: source code, passed word for word`)
+      return ran
+    }
     // Core's saved tool results (tool-results/) are routed like any file, so subagents paging through them are
     // counted by the piece counter too.
 
@@ -2304,6 +2340,10 @@ export const register: Register = on => {
       await pass($, tokens(r.result), `REPL #${r.evalId ?? '?'}: the script asks for // exact, passed whole`)
       return ran
     }
+    if (readsCode(code)) {
+      await pass($, tokens(r.result), `REPL #${r.evalId ?? '?'}: the script reads source code, passed whole`)
+      return ran
+    }
     const held: { card?: Card } = {}
     try {
       const reply = await replNote($, e, String(r.evalId ?? ''), code, r.result, next.signal, held)
@@ -2336,6 +2376,10 @@ export const register: Register = on => {
       }
       if (EXACT_MARK.test(code)) {
         await pass($, tokens(ev.body), `REPL #${ev.evalId}: the script asks for // exact, passed whole`)
+        continue
+      }
+      if (readsCode(code)) {
+        await pass($, tokens(ev.body), `REPL #${ev.evalId}: the script reads source code, passed whole`)
         continue
       }
       const held: { card?: Card } = {}

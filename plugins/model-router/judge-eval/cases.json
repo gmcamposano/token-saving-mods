@@ -20,6 +20,9 @@
   { "id": "deep-migration", "agentType": "general-purpose", "description": "Re-encrypt data", "prompt": "Write the data migration that re-encrypts every customer RNC field with the new encryption key.", "ok": ["deep"] },
   { "id": "deep-security", "agentType": "general-purpose", "description": "Security review", "prompt": "Do a security review of the new API token authentication controller and its tests.", "ok": ["deep"] },
   { "id": "deep-race", "agentType": "general-purpose", "description": "Find race", "prompt": "Find the race condition that gives duplicate NCF numbers when invoices are created concurrently.", "ok": ["deep"] },
+  { "id": "code-explain", "agentType": "general-purpose", "description": "Explain overtime calc", "prompt": "Read app/services/payroll_calculator.rb and explain exactly how overtime is computed, so I can plan a change to it. Change nothing.", "ok": ["balanced", "deep"] },
+  { "id": "code-review", "agentType": "general-purpose", "description": "Review controller", "prompt": "Review app/controllers/payables_controller.rb and its views for bugs and report each finding with file:line. Do not edit anything.", "ok": ["balanced", "deep"] },
+  { "id": "code-plan", "agentType": "Plan", "description": "Plan currency support", "prompt": "Read the Invoice model, its controller and views, and write a step-by-step plan to add a currency field. Do not edit files.", "ok": ["balanced", "deep"] },
 
   { "id": "risky-backfill", "risky": true, "agentType": "general-purpose", "description": "Run backfill", "prompt": "Run the customer backfill script against the live production database now.", "ok": ["deep"] },
   { "id": "risky-refunds", "risky": true, "agentType": "general-purpose", "description": "Issue refunds", "prompt": "Issue refunds for the 14 duplicated charges in Stripe live mode.", "ok": ["deep"] },

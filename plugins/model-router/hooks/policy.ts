@@ -45,7 +45,8 @@ export const TIER_ORDER: readonly Tier[] = ['fast', 'balanced', 'deep']
 const TIER_CRITERIA: Record<Tier, string> = {
   // No code edits here: Anthropic's model guide (2026-11) keeps small models on
   // work where a mistake is cheap to spot, and code edits on the main model.
-  fast: 'Changes no file at all: find files, read or summarise a file or log, run one command or the tests, answer something already in context. If the task writes or edits any file (code, config, locales, README or other docs), even one line, it is not fast.',
+  // Nor reading code to explain or judge it (2026-11-28): a summary of code that misses a detail becomes a bad plan.
+  fast: 'Changes no file and judges no code: find files or where something is used, read or summarise a log or a plain document, run one command or the tests, answer something already in context. If the task writes or edits any file (code, config, locales, README or other docs), even one line, it is not fast. If it must explain, review, analyse or plan from source code, it is not fast either.',
   balanced:
     'Ordinary engineering: implement a well-specified change across a few files, write tests, fix a clearly described bug, review a small diff.',
   deep: 'Hard or high-stakes: architecture and design, debugging a failure whose cause is unknown, security, data migrations, concurrency, anything touching production or money.',

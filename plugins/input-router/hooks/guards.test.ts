@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { catFile, diskTargets, escapeBody, EXACT_MARK, findStyle, fromScript, isErrorBody, isInstruction, isReader, mentions, parsePages, programs, rangeIn, replEvents, spliceEvents, unescapeBody } from './register'
+import { catFile, diskTargets, escapeBody, EXACT_MARK, findStyle, fromScript, isCode, isErrorBody, isInstruction, isReader, readsCode, mentions, parsePages, programs, rangeIn, replEvents, spliceEvents, unescapeBody } from './register'
 
 test('programs: skips env vars, starters and their flags, sees through pipes, && and $()', () => {
   expect(programs('cd /x && FOO=1 sudo -u me sed -n 1,5p f | head')).toEqual(['cd', 'sed', 'head'])
@@ -43,6 +43,24 @@ test('Guard B, isInstruction: skills, CLAUDE.md, AGENTS.md, memory and settings 
     expect(isInstruction(p)).toBe(true)
   expect(isInstruction('/repo/README.md')).toBe(false)
   expect(isInstruction('/repo/config/settings.yml')).toBe(false)
+})
+
+test('Guard F, isCode: source code passes word for word; logs, data, docs and minified bundles do not', () => {
+  for (const p of ['/app/models/invoice.rb', '/app/views/x/index.html.erb', '/src/a.tsx', '/x/Gemfile', '/x/Dockerfile', '/x/db/migrate/1_add.rb', '/x/main.go', '/x/a.py', '/x/lib/x.c'])
+    expect(isCode(p)).toBe(true)
+  for (const p of ['/x/README.md', '/x/log/development.log', '/x/data.json', '/x/config/locales/es.yml', '/x/dist/app.min.js', '/x/report.html', '/x/notes.txt', '/x/style.css'])
+    expect(isCode(p)).toBe(false)
+})
+
+test('Guard F, readsCode: a script that names a source file gets its result whole', () => {
+  expect(readsCode("await file('app/models/invoice.rb').slice(1, 80)")).toBe(true)
+  expect(readsCode('$`sed -n 1,80p ${dir}/hooks/register.tsx`')).toBe(true)
+  expect(readsCode("$`rg -n foo -g '*.py' src`")).toBe(true)
+  expect(readsCode('$`cat Gemfile`')).toBe(true)
+  // Property names are not files.
+  expect(readsCode('const n = rows.length; r.ts.slice(0); m.c(1)')).toBe(false)
+  expect(readsCode("await searchTools('gmail')")).toBe(false)
+  expect(readsCode('$`tail -n 50 log/production.log`')).toBe(false)
 })
 
 test('catFile: only a lone cat of an absolute path', () => {
