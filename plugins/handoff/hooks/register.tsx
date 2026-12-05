@@ -189,7 +189,7 @@ async function step<T>($: EngineInterface, i: number, work: () => Promise<T>, de
 
 type Gathered = { messages: SessionMessage[]; tools: number; files: string[]; skills: string[]; links: string[] }
 
-const PATH_RE = /(?:~|\/Users)\/[^\s'"`<>()|;,*]+/g
+const PATH_RE = /(?:~|\/Users|\/home)\/[^\s'"`<>()|;,*]+/g
 const URL_RE = /https?:\/\/[^\s'"`<>()\]]+/g
 
 async function gatherFiles($: EngineInterface, messages: SessionMessage[]) {
@@ -456,10 +456,48 @@ async function note($: EngineInterface, text: string) {
   if (p) await setPanel($, { ...p, note: text })
 }
 
+// macOS has pbcopy; Linux has wl-copy (Wayland) or xclip/xsel (X11). A missing command rejects, so try the next.
+const COPIERS: string[][] = [['pbcopy'], ['wl-copy'], ['xclip', '-selection', 'clipboard', '-i'], ['xsel', '--clipboard', '--input']]
+
+async function isMac($: EngineInterface) {
+  const r = await $.process.run(['uname', '-s']).catch(() => null)
+  return r?.stdout.trim() === 'Darwin'
+}
+
 async function copy($: EngineInterface) {
   if (!handoffText) return
-  const r = await $.process.run(['pbcopy'], { stdin: handoffText })
-  await note($, r.exitCode === 0 ? 'Copied. Paste it into a new chat with ⌘V.' : 'Copy failed. Use Open file instead.')
+  const mac = await isMac($)
+  for (const argv of COPIERS) {
+    try {
+      const r = await $.process.run(argv, { stdin: handoffText, timeoutMs: 5000 })
+      if (r.exitCode === 0) {
+        await note($, `Copied. Paste it into a new chat with ${mac ? '⌘V' : 'Ctrl+Shift+V'}.`)
+        return
+      }
+    } catch {
+      // Not installed here: try the next one.
+    }
+  }
+  await log($, 'copy failed: no pbcopy, wl-copy, xclip or xsel worked')
+  await note($, 'Copy failed. Use Open file instead.')
+}
+
+// Linux: a new terminal window in the same folder, running claude with the handoff file as its first prompt.
+async function startInTerminal($: EngineInterface, cwd: string) {
+  const script = 'export PATH="$HOME/.local/bin:$PATH"; claude "$(cat "$1")"; exec "${SHELL:-bash}"'
+  const terminals: string[][] = [
+    ['gnome-terminal', `--working-directory=${cwd}`, '--', 'bash', '-lc', script, 'handoff', handoffPath],
+    ['x-terminal-emulator', '-e', 'bash', '-lc', `cd "$2" && ${script}`, 'handoff', handoffPath, cwd],
+  ]
+  for (const argv of terminals) {
+    try {
+      const r = await $.process.run(argv, { cwd, timeoutMs: 10_000 })
+      if (r.exitCode === 0) return true
+    } catch {
+      // Not installed here: try the next one.
+    }
+  }
+  return false
 }
 
 async function petAlive($: EngineInterface) {
@@ -494,6 +532,12 @@ async function startNew($: EngineInterface) {
       }
     }
     await note($, 'Claude Pet did not answer. Use Copy handoff prompt instead.')
+    return
+  }
+  if (!(await isMac($))) {
+    const ok = handoffPath ? await startInTerminal($, cwd).catch(() => false) : false
+    if (!ok) await log($, 'start failed: no terminal opened')
+    await note($, ok ? 'A new terminal window started claude with the handoff.' : 'No terminal opened. Use Copy handoff prompt instead.')
     return
   }
   const url = `claude://code/new?q=${encodeURIComponent(handoffText)}`
@@ -656,7 +700,7 @@ export const register: Register = on => {
     return { element: e.element }
   })
   on('ui.press', { plugin: 'handoff', element: 'open' }, async ($, e) => {
-    if (handoffPath) await $.process.run(['open', handoffPath])
+    if (handoffPath) await $.process.run([(await isMac($)) ? 'open' : 'xdg-open', handoffPath], { timeoutMs: 5000 }).catch(() => undefined)
     return { element: e.element }
   })
   on('ui.press', { plugin: 'handoff', element: 'close' }, async ($, e) => {
