@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { catFile, diskTargets, escapeBody, EXACT_MARK, findStyle, fromScript, isCode, isErrorBody, isInstruction, isReader, readsCode, mentions, parsePages, programs, rangeIn, replEvents, spliceEvents, unescapeBody } from './register'
+import { catFile, diskTargets, escapeBody, EXACT_MARK, findStyle, fromScript, isCode, isErrorBody, isInstruction, isReader, readsCode, readsSkill, mentions, parsePages, programs, rangeIn, replEvents, spliceEvents, unescapeBody } from './register'
 
 test('programs: skips env vars, starters and their flags, sees through pipes, && and $()', () => {
   expect(programs('cd /x && FOO=1 sudo -u me sed -n 1,5p f | head')).toEqual(['cd', 'sed', 'head'])
@@ -61,6 +61,15 @@ test('Guard F, readsCode: a script that names a source file gets its result whol
   expect(readsCode('const n = rows.length; r.ts.slice(0); m.c(1)')).toBe(false)
   expect(readsCode("await searchTools('gmail')")).toBe(false)
   expect(readsCode('$`tail -n 50 log/production.log`')).toBe(false)
+})
+
+test('Guard G, readsSkill: a script that reads MCP resources (skill supporting files) gets its result whole', () => {
+  expect(readsSkill("await tools.ReadMcpResourceTool({server: 'docs', uri: 'skill://pdf/reference.md'})")).toBe(true)
+  expect(readsSkill("await tools.ReadMcpResourceDirTool({server: 'docs', uri: u})")).toBe(true)
+  expect(readsSkill("const u = 'skill://pdf/forms.md'")).toBe(true)
+  expect(readsSkill("await tools.ListMcpResourcesTool({})")).toBe(false)
+  expect(readsSkill("await searchTools('skill')")).toBe(false)
+  expect(readsSkill("await tools.mcp__coolify__get_logs({uuid})")).toBe(false)
 })
 
 test('catFile: only a lone cat of an absolute path', () => {

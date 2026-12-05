@@ -515,6 +515,11 @@ export function isCode(path: string) {
 const CODE_IN_SCRIPT = new RegExp(String.raw`[\w*-]\.(?:${[...CODE_EXT].filter(x => x.length > 1).join('|')})(?=$|[\s'"\`:,;])`, 'im')
 const NAMES_IN_SCRIPT = new RegExp(String.raw`\b(?:${[...CODE_NAMES].join('|')})\b`)
 export const readsCode = (code: string) => CODE_IN_SCRIPT.test(code) || NAMES_IN_SCRIPT.test(code)
+// Guard G: MCP skills. Claude Code loads a skill an MCP server ships through skills/get (never a tool result), but
+// the skill tells Claude to read its supporting files with ReadMcpResourceTool (ReadMcpResourceDirTool lists them).
+// Those files are instructions, like guard B's skill files, so a script that reads MCP resources or names a skill://
+// URI gets its result whole. Outside Code Mode these tools are not mcp__* and never reach the connector part.
+export const readsSkill = (code: string) => /\bReadMcpResource(?:Dir)?Tool\b|\bskill:\/\//.test(code)
 
 const taskTag = (task: Task) => (task.user ? `|t${hash(task.user).slice(0, 6)}` : '')
 const notesKey = (path: string, st: { mtimeMs: number; size: number }, task: Task, extra = '') => `${path}|${st.mtimeMs}|${st.size}${extra}${taskTag(task)}`
@@ -2344,6 +2349,10 @@ export const register: Register = on => {
       await pass($, tokens(r.result), `REPL #${r.evalId ?? '?'}: the script reads source code, passed whole`)
       return ran
     }
+    if (readsSkill(code)) {
+      await pass($, tokens(r.result), `REPL #${r.evalId ?? '?'}: the script reads MCP resources (skill files), passed whole`)
+      return ran
+    }
     const held: { card?: Card } = {}
     try {
       const reply = await replNote($, e, String(r.evalId ?? ''), code, r.result, next.signal, held)
@@ -2380,6 +2389,10 @@ export const register: Register = on => {
       }
       if (readsCode(code)) {
         await pass($, tokens(ev.body), `REPL #${ev.evalId}: the script reads source code, passed whole`)
+        continue
+      }
+      if (readsSkill(code)) {
+        await pass($, tokens(ev.body), `REPL #${ev.evalId}: the script reads MCP resources (skill files), passed whole`)
         continue
       }
       const held: { card?: Card } = {}
